@@ -1,0 +1,10 @@
+# Arquivos objeto e executaveis compilados
+*.o
+*.exe
+op_temporal
+gerador
+
+# Arquivos temporarios de editor / sistema
+.vscode/
+.DS_Store
+Thumbs.db
