@@ -1,5 +1,6 @@
 #include "OpTemporal.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -7,8 +8,28 @@
  * CRIAÇÃO DE ENTIDADES E NÓS REUTILIZÁVEIS
  * ============================================================================ */
 
+bool texto_valido_limite(const char *texto, size_t max_tam) {
+    if (texto == NULL || max_tam == 0) {
+        return false;
+    }
+
+    size_t len = 0;
+    bool tem_conteudo = false;
+    while (texto[len] != '\0') {
+        if (len + 1 >= max_tam) {
+            return false;
+        }
+        if (!isspace((unsigned char)texto[len])) {
+            tem_conteudo = true;
+        }
+        len++;
+    }
+
+    return tem_conteudo;
+}
+
 Instalacao *instalacao_criar(int uc, const char *nome_titular, TipoInstalacao tipo) {
-    if (uc <= 0 || nome_titular == NULL || nome_titular[0] == '\0') {
+    if (uc <= 0 || !texto_valido_limite(nome_titular, MAX_NOME)) {
         return NULL;
     }
     if (tipo < INST_RESIDENCIAL || tipo > INST_SERVICO_ESSENCIAL) {
@@ -71,7 +92,7 @@ NoChamado *no_chamado_criar(Chamado *chamado) {
 }
 
 Equipe *equipe_criar(const char *nome, TipoEquipe tipo) {
-    if (nome == NULL || nome[0] == '\0') {
+    if (!texto_valido_limite(nome, MAX_NOME)) {
         return NULL;
     }
     if (tipo != EQUIPE_LINHA_VIVA && tipo != EQUIPE_REDE) {
@@ -242,6 +263,8 @@ const char *codigo_retorno_para_str(CodigoRetorno codigo) {
             return "Registro ja cadastrado.";
         case RET_CHAMADO_DUPLICADO:
             return "Ja existe um chamado ativo para esta instalacao.";
+        case RET_CHAMADO_ESCALADO:
+            return "Chamado pendente existente foi atualizado para Fio caido (Risco a vida).";
         case RET_SEM_CHAMADOS:
             return "Nao ha chamados pendentes na central.";
         case RET_SEM_EQUIPE_DISPONIVEL:

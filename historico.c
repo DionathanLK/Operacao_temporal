@@ -118,7 +118,7 @@ void historico_exibir_pagina(const NoChamado *inicio_pagina, int numero_pagina, 
  * ============================================================================ */
 
 void historico_consultar_por_equipe(const FilaHistorico *historico, const char *nome_equipe) {
-    if (historico_esta_vazio(historico) || nome_equipe == NULL || nome_equipe[0] == '\0') {
+    if (historico_esta_vazio(historico) || !texto_valido_limite(nome_equipe, MAX_NOME)) {
         printf("Nenhum chamado encontrado no historico para a equipe informada.\n");
         return;
     }

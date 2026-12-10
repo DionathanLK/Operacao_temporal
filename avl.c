@@ -151,6 +151,11 @@ static NoAVL *remover_recursivo(NoAVL *no, int uc, CodigoRetorno *status) {
     } else if (uc > no->instalacao->uc) {
         no->dir = remover_recursivo(no->dir, uc, status);
     } else {
+        if (no->instalacao->status == INST_SEM_ENERGIA) {
+            *status = RET_INSTALACAO_COM_CHAMADO_ATIVO;
+            return no;
+        }
+
         *status = RET_OK;
 
         /* Caso 1: zero ou um filho */
@@ -197,14 +202,6 @@ static void listar_sem_energia_recursivo(const NoAVL *no, int *encontradas) {
     listar_sem_energia_recursivo(no->dir, encontradas);
 }
 
-static int contar_sem_energia_recursivo(const NoAVL *no) {
-    if (no == NULL) {
-        return 0;
-    }
-    int atual = (no->instalacao->status == INST_SEM_ENERGIA) ? 1 : 0;
-    return atual + contar_sem_energia_recursivo(no->esq) + contar_sem_energia_recursivo(no->dir);
-}
-
 static void listar_por_tipo_recursivo(const NoAVL *no, TipoInstalacao tipo, int *encontradas) {
     if (no == NULL) {
         return;
@@ -228,6 +225,7 @@ ArvoreAVL *avl_criar(void) {
     }
     arvore->raiz = NULL;
     arvore->total = 0;
+    arvore->total_sem_energia = 0;
     return arvore;
 }
 
@@ -248,6 +246,9 @@ CodigoRetorno avl_inserir(ArvoreAVL *arvore, Instalacao *instalacao) {
     arvore->raiz = inserir_recursivo(arvore->raiz, instalacao, &status);
     if (status == RET_OK) {
         arvore->total++;
+        if (instalacao->status == INST_SEM_ENERGIA) {
+            arvore->total_sem_energia++;
+        }
     }
     return status;
 }
@@ -271,7 +272,7 @@ Instalacao *avl_buscar(const ArvoreAVL *arvore, int uc) {
 }
 
 CodigoRetorno avl_atualizar(ArvoreAVL *arvore, int uc, const char *novo_nome, TipoInstalacao novo_tipo) {
-    if (arvore == NULL || uc <= 0 || novo_nome == NULL || novo_nome[0] == '\0') {
+    if (arvore == NULL || uc <= 0 || !texto_valido_limite(novo_nome, MAX_NOME)) {
         return RET_PARAMETRO_INVALIDO;
     }
     if (novo_tipo < INST_RESIDENCIAL || novo_tipo > INST_SERVICO_ESSENCIAL) {
@@ -286,6 +287,25 @@ CodigoRetorno avl_atualizar(ArvoreAVL *arvore, int uc, const char *novo_nome, Ti
     snprintf(inst->nome_titular, MAX_NOME, "%s", novo_nome);
     inst->tipo = novo_tipo;
     return RET_OK;
+}
+
+void avl_definir_status(ArvoreAVL *arvore, Instalacao *instalacao, StatusInstalacao novo_status) {
+    if (arvore == NULL || instalacao == NULL) {
+        return;
+    }
+    if (novo_status != INST_COM_ENERGIA && novo_status != INST_SEM_ENERGIA) {
+        return;
+    }
+    if (instalacao->status == novo_status) {
+        return;
+    }
+
+    instalacao->status = novo_status;
+    if (novo_status == INST_SEM_ENERGIA) {
+        arvore->total_sem_energia++;
+    } else if (arvore->total_sem_energia > 0) {
+        arvore->total_sem_energia--;
+    }
 }
 
 CodigoRetorno avl_remover(ArvoreAVL *arvore, int uc) {
@@ -310,7 +330,7 @@ void avl_listar_todas(const ArvoreAVL *arvore) {
 }
 
 void avl_listar_sem_energia(const ArvoreAVL *arvore) {
-    if (arvore == NULL || arvore->raiz == NULL) {
+    if (arvore == NULL || arvore->raiz == NULL || arvore->total_sem_energia == 0) {
         printf("Nenhuma instalacao sem energia.\n");
         return;
     }
@@ -326,7 +346,7 @@ int avl_contar_sem_energia(const ArvoreAVL *arvore) {
     if (arvore == NULL) {
         return 0;
     }
-    return contar_sem_energia_recursivo(arvore->raiz);
+    return arvore->total_sem_energia;
 }
 
 void avl_listar_por_tipo(const ArvoreAVL *arvore, TipoInstalacao tipo) {

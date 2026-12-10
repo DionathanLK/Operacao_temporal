@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* ============================================================================
  * FUNÇÕES AUXILIARES INTERNAS DA CENTRAL
@@ -64,15 +65,11 @@ void central_destruir(CentralDespacho *central) {
  * ============================================================================ */
 
 CodigoRetorno central_cadastrar_instalacao(CentralDespacho *central, int uc, const char *nome_titular, TipoInstalacao tipo) {
-    if (central == NULL || uc <= 0 || nome_titular == NULL || nome_titular[0] == '\0') {
+    if (central == NULL || uc <= 0 || !texto_valido_limite(nome_titular, MAX_NOME)) {
         return RET_PARAMETRO_INVALIDO;
     }
     if (tipo < INST_RESIDENCIAL || tipo > INST_SERVICO_ESSENCIAL) {
         return RET_PARAMETRO_INVALIDO;
-    }
-
-    if (avl_buscar(central->instalacoes, uc) != NULL) {
-        return RET_JA_EXISTE;
     }
 
     Instalacao *inst = instalacao_criar(uc, nome_titular, tipo);
@@ -88,14 +85,10 @@ CodigoRetorno central_cadastrar_instalacao(CentralDespacho *central, int uc, con
 }
 
 CodigoRetorno central_atualizar_instalacao(CentralDespacho *central, int uc, const char *novo_nome, TipoInstalacao novo_tipo) {
-    if (central == NULL) {
+    if (central == NULL || uc <= 0 || !texto_valido_limite(novo_nome, MAX_NOME)) {
         return RET_PARAMETRO_INVALIDO;
     }
-    return avl_atualizar(central->instalacoes, uc, novo_nome, novo_tipo);
-}
-
-CodigoRetorno central_remover_instalacao(CentralDespacho *central, int uc) {
-    if (central == NULL || uc <= 0) {
+    if (novo_tipo < INST_RESIDENCIAL || novo_tipo > INST_SERVICO_ESSENCIAL) {
         return RET_PARAMETRO_INVALIDO;
     }
 
@@ -103,8 +96,28 @@ CodigoRetorno central_remover_instalacao(CentralDespacho *central, int uc) {
     if (inst == NULL) {
         return RET_NAO_ENCONTRADO;
     }
-    if (inst->status == INST_SEM_ENERGIA) {
-        return RET_INSTALACAO_COM_CHAMADO_ATIVO;
+
+    TipoInstalacao tipo_anterior = inst->tipo;
+    snprintf(inst->nome_titular, MAX_NOME, "%s", novo_nome);
+    inst->tipo = novo_tipo;
+
+    /* Reclassifica eventual chamado pendente apenas se houver chamado ativo e o tipo mudou */
+    if (inst->status == INST_SEM_ENERGIA && tipo_anterior != novo_tipo) {
+        NoChamado *pendente = fp_chamados_buscar_por_uc(central->chamados, uc);
+        if (pendente != NULL && pendente->chamado != NULL) {
+            FaixaUrgencia nova_urgencia = chamado_calcular_urgencia(pendente->chamado->tipo, novo_tipo);
+            if (nova_urgencia != pendente->chamado->urgencia) {
+                fp_chamados_reclassificar_por_uc(central->chamados, uc, nova_urgencia);
+            }
+        }
+    }
+
+    return RET_OK;
+}
+
+CodigoRetorno central_remover_instalacao(CentralDespacho *central, int uc) {
+    if (central == NULL || uc <= 0) {
+        return RET_PARAMETRO_INVALIDO;
     }
 
     return avl_remover(central->instalacoes, uc);
@@ -155,10 +168,17 @@ CodigoRetorno central_abrir_chamado(CentralDespacho *central, int uc, TipoChamad
         return RET_NAO_ENCONTRADO;
     }
 
-    /* Impede abertura de chamado duplicado para a mesma instalação */
-    if (inst->status == INST_SEM_ENERGIA ||
-        fp_chamados_buscar_por_uc(central->chamados, uc) != NULL ||
-        lista_equipes_buscar_por_uc(central->equipes_atendendo, uc) != NULL) {
+    /* Impede duplicata em O(1) via status da instalacao e escala chamado pendente para Fio caido */
+    if (inst->status == INST_SEM_ENERGIA) {
+        if (tipo == CHAMADO_FIO_CAIDO) {
+            NoChamado *pendente = fp_chamados_buscar_por_uc(central->chamados, uc);
+            if (pendente != NULL && pendente->chamado != NULL &&
+                pendente->chamado->tipo != CHAMADO_FIO_CAIDO) {
+                pendente->chamado->tipo = CHAMADO_FIO_CAIDO;
+                fp_chamados_reclassificar_por_uc(central->chamados, uc, URGENCIA_RISCO_VIDA);
+                return RET_CHAMADO_ESCALADO;
+            }
+        }
         return RET_CHAMADO_DUPLICADO;
     }
 
@@ -181,13 +201,19 @@ CodigoRetorno central_abrir_chamado(CentralDespacho *central, int uc, TipoChamad
         return ret;
     }
 
-    inst->status = INST_SEM_ENERGIA;
+    avl_definir_status(central->instalacoes, inst, INST_SEM_ENERGIA);
     return RET_OK;
 }
 
 CodigoRetorno central_cancelar_chamado(CentralDespacho *central, int uc) {
     if (central == NULL || uc <= 0) {
         return RET_PARAMETRO_INVALIDO;
+    }
+
+    /* Verifica na AVL em O(log n) antes de varrer filas ou equipes */
+    Instalacao *inst = avl_buscar(central->instalacoes, uc);
+    if (inst == NULL || inst->status != INST_SEM_ENERGIA) {
+        return RET_NAO_ENCONTRADO;
     }
 
     /* Procura primeiro nos chamados pendentes (3 filas de prioridade) */
@@ -215,11 +241,7 @@ CodigoRetorno central_cancelar_chamado(CentralDespacho *central, int uc) {
         historico_enfileirar(central->historico, no_chamado);
     }
 
-    Instalacao *inst = avl_buscar(central->instalacoes, uc);
-    if (inst != NULL) {
-        inst->status = INST_COM_ENERGIA;
-    }
-
+    avl_definir_status(central->instalacoes, inst, INST_COM_ENERGIA);
     return RET_OK;
 }
 
@@ -244,7 +266,7 @@ void central_listar_chamados_pendentes(const CentralDespacho *central) {
  * ============================================================================ */
 
 CodigoRetorno central_cadastrar_equipe(CentralDespacho *central, const char *nome, TipoEquipe tipo) {
-    if (central == NULL || nome == NULL || nome[0] == '\0') {
+    if (central == NULL || !texto_valido_limite(nome, MAX_NOME)) {
         return RET_PARAMETRO_INVALIDO;
     }
     if (tipo != EQUIPE_LINHA_VIVA && tipo != EQUIPE_REDE) {
@@ -273,7 +295,7 @@ CodigoRetorno central_cadastrar_equipe(CentralDespacho *central, const char *nom
 }
 
 Equipe *central_consultar_equipe(const CentralDespacho *central, const char *nome) {
-    if (central == NULL || nome == NULL || nome[0] == '\0') {
+    if (central == NULL || !texto_valido_limite(nome, MAX_NOME)) {
         return NULL;
     }
 
@@ -379,7 +401,7 @@ CodigoRetorno central_despachar_proximo_chamado(CentralDespacho *central) {
  * ============================================================================ */
 
 CodigoRetorno central_encerrar_atendimento(CentralDespacho *central, const char *nome_equipe) {
-    if (central == NULL || nome_equipe == NULL || nome_equipe[0] == '\0') {
+    if (central == NULL || !texto_valido_limite(nome_equipe, MAX_NOME)) {
         return RET_PARAMETRO_INVALIDO;
     }
 
@@ -402,7 +424,7 @@ CodigoRetorno central_encerrar_atendimento(CentralDespacho *central, const char 
 
         Instalacao *inst = avl_buscar(central->instalacoes, no_chamado->chamado->uc_instalacao);
         if (inst != NULL) {
-            inst->status = INST_COM_ENERGIA;
+            avl_definir_status(central->instalacoes, inst, INST_COM_ENERGIA);
         }
 
         /* Move o MESMO nó do chamado para o histórico (fila duplamente encadeada) */
@@ -426,12 +448,49 @@ void central_navegar_historico(const CentralDespacho *central) {
     while (1) {
         historico_exibir_pagina(inicio_pagina, pagina_atual, total_paginas, HISTORICO_ITENS_POR_PAGINA);
         printf("\n[P] Proxima pagina | [A] Pagina anterior | [S] Sair: ");
+        fflush(stdout);
 
         if (fgets(entrada, sizeof(entrada), stdin) == NULL) {
             break;
         }
 
-        char opcao = (char)toupper((unsigned char)entrada[0]);
+        size_t len = strlen(entrada);
+        bool terminou_linha = (len > 0 && entrada[len - 1] == '\n');
+        bool descartou_conteudo = false;
+
+        if (terminou_linha) {
+            entrada[len - 1] = '\0';
+            len--;
+        } else if (!feof(stdin)) {
+            int ch;
+            while ((ch = getchar()) != '\n' && ch != EOF) {
+                if (ch != '\r') {
+                    descartou_conteudo = true;
+                }
+            }
+        }
+
+        if (len > 0 && entrada[len - 1] == '\r') {
+            entrada[len - 1] = '\0';
+            len--;
+        }
+
+        char *inicio = entrada;
+        while (*inicio != '\0' && isspace((unsigned char)*inicio)) {
+            inicio++;
+        }
+        size_t tam_limpo = strlen(inicio);
+        while (tam_limpo > 0 && isspace((unsigned char)inicio[tam_limpo - 1])) {
+            tam_limpo--;
+        }
+        inicio[tam_limpo] = '\0';
+
+        if (descartou_conteudo || tam_limpo != 1) {
+            printf("Opcao invalida.\n");
+            continue;
+        }
+
+        char opcao = (char)toupper((unsigned char)inicio[0]);
         if (opcao == 'P') {
             NoChamado *proxima = historico_avancar_pagina(inicio_pagina, HISTORICO_ITENS_POR_PAGINA);
             if (proxima != NULL) {

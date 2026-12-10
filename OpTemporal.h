@@ -23,6 +23,7 @@ typedef enum {
     RET_NAO_ENCONTRADO,
     RET_JA_EXISTE,
     RET_CHAMADO_DUPLICADO,
+    RET_CHAMADO_ESCALADO,
     RET_SEM_CHAMADOS,
     RET_SEM_EQUIPE_DISPONIVEL,
     RET_INSTALACAO_COM_CHAMADO_ATIVO
@@ -149,6 +150,7 @@ typedef struct NoAVL {
 typedef struct ArvoreAVL {
     NoAVL *raiz;
     int total;
+    int total_sem_energia;
 } ArvoreAVL;
 
 /* --- MÓDULO 2: Central de Chamados (3 Filas de Prioridade) --- */
@@ -202,9 +204,10 @@ NoChamado *no_chamado_criar(Chamado *chamado);
 Equipe *equipe_criar(const char *nome, TipoEquipe tipo);
 NoEquipe *no_equipe_criar(Equipe *equipe);
 
-/* Regras auxiliares de Chamado */
+/* Regras auxiliares de Chamado e validacao */
 FaixaUrgencia chamado_calcular_urgencia(TipoChamado tipo_chamado, TipoInstalacao tipo_instalacao);
 TipoEquipe chamado_tipo_equipe_necessaria(TipoChamado tipo_chamado);
+bool texto_valido_limite(const char *texto, size_t max_tam);
 
 /* ============================================================================
  * MÓDULO 1: ÁRVORE AVL (REGISTRO DE INSTALAÇÕES)
@@ -216,6 +219,7 @@ void avl_destruir(ArvoreAVL *arvore);
 CodigoRetorno avl_inserir(ArvoreAVL *arvore, Instalacao *instalacao);
 Instalacao *avl_buscar(const ArvoreAVL *arvore, int uc);
 CodigoRetorno avl_atualizar(ArvoreAVL *arvore, int uc, const char *novo_nome, TipoInstalacao novo_tipo);
+void avl_definir_status(ArvoreAVL *arvore, Instalacao *instalacao, StatusInstalacao novo_status);
 CodigoRetorno avl_remover(ArvoreAVL *arvore, int uc);
 
 /* Consultas sobre instalações */
@@ -250,6 +254,7 @@ NoChamado *fp_chamados_consultar_proximo(const FilaPrioridadeChamados *fp);
 NoChamado *fp_chamados_extrair_proximo(FilaPrioridadeChamados *fp);
 NoChamado *fp_chamados_buscar_por_uc(const FilaPrioridadeChamados *fp, int uc);
 NoChamado *fp_chamados_remover_por_uc(FilaPrioridadeChamados *fp, int uc);
+bool fp_chamados_reclassificar_por_uc(FilaPrioridadeChamados *fp, int uc, FaixaUrgencia nova_urgencia);
 void fp_chamados_listar_pendentes(const FilaPrioridadeChamados *fp);
 
 /* ============================================================================

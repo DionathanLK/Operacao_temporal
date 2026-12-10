@@ -99,12 +99,7 @@ NoChamado *fila_chamados_buscar_por_uc(const FilaChamados *fila, int uc) {
     return NULL;
 }
 
-NoChamado *fila_chamados_remover_por_uc(FilaChamados *fila, int uc) {
-    NoChamado *alvo = fila_chamados_buscar_por_uc(fila, uc);
-    if (alvo == NULL) {
-        return NULL;
-    }
-
+static void fila_chamados_desvincular(FilaChamados *fila, NoChamado *alvo) {
     if (alvo->ant != NULL) {
         alvo->ant->prox = alvo->prox;
     } else {
@@ -120,7 +115,15 @@ NoChamado *fila_chamados_remover_por_uc(FilaChamados *fila, int uc) {
     alvo->ant = NULL;
     alvo->prox = NULL;
     fila->tamanho--;
+}
 
+NoChamado *fila_chamados_remover_por_uc(FilaChamados *fila, int uc) {
+    NoChamado *alvo = fila_chamados_buscar_por_uc(fila, uc);
+    if (alvo == NULL) {
+        return NULL;
+    }
+
+    fila_chamados_desvincular(fila, alvo);
     return alvo;
 }
 
@@ -248,6 +251,36 @@ NoChamado *fp_chamados_remover_por_uc(FilaPrioridadeChamados *fp, int uc) {
         }
     }
     return NULL;
+}
+
+bool fp_chamados_reclassificar_por_uc(FilaPrioridadeChamados *fp, int uc, FaixaUrgencia nova_urgencia) {
+    if (fp == NULL || uc <= 0) {
+        return false;
+    }
+
+    int novo_indice = (int)nova_urgencia - 1;
+    if (novo_indice < 0 || novo_indice >= NUM_FAIXAS_URGENCIA) {
+        return false;
+    }
+
+    for (int i = 0; i < NUM_FAIXAS_URGENCIA; i++) {
+        NoChamado *alvo = fila_chamados_buscar_por_uc(fp->filas[i], uc);
+        if (alvo != NULL) {
+            if (alvo->chamado == NULL) {
+                return false;
+            }
+            if (i == novo_indice && alvo->chamado->urgencia == nova_urgencia) {
+                return false;
+            }
+
+            fila_chamados_desvincular(fp->filas[i], alvo);
+            alvo->chamado->urgencia = nova_urgencia;
+            fila_chamados_enfileirar(fp->filas[novo_indice], alvo);
+            return true;
+        }
+    }
+
+    return false;
 }
 
 void fp_chamados_listar_pendentes(const FilaPrioridadeChamados *fp) {
