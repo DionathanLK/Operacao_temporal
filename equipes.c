@@ -4,9 +4,23 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* ============================================================================
- * OPERAÇÕES DAS FILAS FIFO DE EQUIPES DISPONÍVEIS (LINHA VIVA E REDE)
- * ============================================================================ */
+static void liberar_nos_equipe(NoEquipe *inicio) {
+    NoEquipe *atual = inicio;
+    while (atual != NULL) {
+        NoEquipe *proximo = atual->prox;
+        if (atual->equipe != NULL) {
+            if (atual->equipe->chamado_atual != NULL) {
+                free(atual->equipe->chamado_atual->chamado);
+                free(atual->equipe->chamado_atual);
+            }
+            free(atual->equipe);
+        }
+        free(atual);
+        atual = proximo;
+    }
+}
+
+/* Filas FIFO de equipes disponiveis (Linha Viva e Rede) */
 
 FilaEquipes *fila_equipes_criar(void) {
     FilaEquipes *fila = (FilaEquipes *)malloc(sizeof(FilaEquipes));
@@ -23,21 +37,7 @@ void fila_equipes_destruir(FilaEquipes *fila) {
     if (fila == NULL) {
         return;
     }
-
-    NoEquipe *atual = fila->inicio;
-    while (atual != NULL) {
-        NoEquipe *proximo = atual->prox;
-        if (atual->equipe != NULL) {
-            if (atual->equipe->chamado_atual != NULL) {
-                free(atual->equipe->chamado_atual->chamado);
-                free(atual->equipe->chamado_atual);
-            }
-            free(atual->equipe);
-        }
-        free(atual);
-        atual = proximo;
-    }
-
+    liberar_nos_equipe(fila->inicio);
     free(fila);
 }
 
@@ -49,14 +49,12 @@ void fila_equipes_enfileirar(FilaEquipes *fila, NoEquipe *no) {
     if (fila == NULL || no == NULL) {
         return;
     }
-
     no->prox = NULL;
     if (fila->fim == NULL) {
         fila->inicio = no;
     } else {
         fila->fim->prox = no;
     }
-
     fila->fim = no;
     fila->tamanho++;
 }
@@ -65,17 +63,13 @@ NoEquipe *fila_equipes_desenfileirar(FilaEquipes *fila) {
     if (fila_equipes_esta_vazia(fila)) {
         return NULL;
     }
-
     NoEquipe *removido = fila->inicio;
     fila->inicio = removido->prox;
-
     if (fila->inicio == NULL) {
         fila->fim = NULL;
     }
-
     removido->prox = NULL;
     fila->tamanho--;
-
     return removido;
 }
 
@@ -83,13 +77,10 @@ NoEquipe *fila_equipes_buscar_por_nome(const FilaEquipes *fila, const char *nome
     if (fila == NULL || nome == NULL) {
         return NULL;
     }
-
-    NoEquipe *atual = fila->inicio;
-    while (atual != NULL) {
+    for (NoEquipe *atual = fila->inicio; atual != NULL; atual = atual->prox) {
         if (atual->equipe != NULL && strcmp(atual->equipe->nome, nome) == 0) {
             return atual;
         }
-        atual = atual->prox;
     }
     return NULL;
 }
@@ -99,17 +90,12 @@ void fila_equipes_listar(const FilaEquipes *fila) {
         printf("  (nenhuma equipe disponivel)\n");
         return;
     }
-
-    const NoEquipe *atual = fila->inicio;
-    while (atual != NULL) {
+    for (const NoEquipe *atual = fila->inicio; atual != NULL; atual = atual->prox) {
         equipe_imprimir(atual->equipe);
-        atual = atual->prox;
     }
 }
 
-/* ============================================================================
- * OPERAÇÕES DA LISTA SIMPLESMENTE ENCADEADA (EQUIPES EM ATENDIMENTO)
- * ============================================================================ */
+/* Lista simplesmente encadeada de equipes em atendimento */
 
 ListaEquipes *lista_equipes_criar(void) {
     ListaEquipes *lista = (ListaEquipes *)malloc(sizeof(ListaEquipes));
@@ -125,91 +111,59 @@ void lista_equipes_destruir(ListaEquipes *lista) {
     if (lista == NULL) {
         return;
     }
-
-    NoEquipe *atual = lista->inicio;
-    while (atual != NULL) {
-        NoEquipe *proximo = atual->prox;
-        if (atual->equipe != NULL) {
-            /* Libera chamado em aberto caso o sistema encerre durante atendimento */
-            if (atual->equipe->chamado_atual != NULL) {
-                free(atual->equipe->chamado_atual->chamado);
-                free(atual->equipe->chamado_atual);
-            }
-            free(atual->equipe);
-        }
-        free(atual);
-        atual = proximo;
-    }
-
+    liberar_nos_equipe(lista->inicio);
     free(lista);
-}
-
-bool lista_equipes_esta_vazia(const ListaEquipes *lista) {
-    return (lista == NULL || lista->inicio == NULL);
 }
 
 void lista_equipes_inserir(ListaEquipes *lista, NoEquipe *no) {
     if (lista == NULL || no == NULL) {
         return;
     }
-
     no->prox = lista->inicio;
     lista->inicio = no;
     lista->tamanho++;
 }
 
 NoEquipe *lista_equipes_remover_por_nome(ListaEquipes *lista, const char *nome) {
-    if (lista_equipes_esta_vazia(lista) || nome == NULL) {
+    if (lista == NULL || lista->inicio == NULL || nome == NULL) {
         return NULL;
     }
-
-    NoEquipe *anterior = NULL;
-    NoEquipe *atual = lista->inicio;
-
-    while (atual != NULL) {
+    NoEquipe *ant = NULL;
+    for (NoEquipe *atual = lista->inicio; atual != NULL; ant = atual, atual = atual->prox) {
         if (atual->equipe != NULL && strcmp(atual->equipe->nome, nome) == 0) {
-            if (anterior == NULL) {
+            if (ant == NULL) {
                 lista->inicio = atual->prox;
             } else {
-                anterior->prox = atual->prox;
+                ant->prox = atual->prox;
             }
             atual->prox = NULL;
             lista->tamanho--;
             return atual;
         }
-        anterior = atual;
-        atual = atual->prox;
     }
-
     return NULL;
 }
 
 NoEquipe *lista_equipes_remover_por_uc(ListaEquipes *lista, int uc) {
-    if (lista_equipes_esta_vazia(lista) || uc <= 0) {
+    if (lista == NULL || lista->inicio == NULL || uc <= 0) {
         return NULL;
     }
-
-    NoEquipe *anterior = NULL;
-    NoEquipe *atual = lista->inicio;
-
-    while (atual != NULL) {
+    NoEquipe *ant = NULL;
+    for (NoEquipe *atual = lista->inicio; atual != NULL; ant = atual, atual = atual->prox) {
         if (atual->equipe != NULL &&
             atual->equipe->chamado_atual != NULL &&
             atual->equipe->chamado_atual->chamado != NULL &&
             atual->equipe->chamado_atual->chamado->uc_instalacao == uc) {
-            if (anterior == NULL) {
+            if (ant == NULL) {
                 lista->inicio = atual->prox;
             } else {
-                anterior->prox = atual->prox;
+                ant->prox = atual->prox;
             }
             atual->prox = NULL;
             lista->tamanho--;
             return atual;
         }
-        anterior = atual;
-        atual = atual->prox;
     }
-
     return NULL;
 }
 
@@ -217,13 +171,10 @@ NoEquipe *lista_equipes_buscar_por_nome(const ListaEquipes *lista, const char *n
     if (lista == NULL || nome == NULL) {
         return NULL;
     }
-
-    NoEquipe *atual = lista->inicio;
-    while (atual != NULL) {
+    for (NoEquipe *atual = lista->inicio; atual != NULL; atual = atual->prox) {
         if (atual->equipe != NULL && strcmp(atual->equipe->nome, nome) == 0) {
             return atual;
         }
-        atual = atual->prox;
     }
     return NULL;
 }
@@ -232,28 +183,23 @@ NoEquipe *lista_equipes_buscar_por_uc(const ListaEquipes *lista, int uc) {
     if (lista == NULL || uc <= 0) {
         return NULL;
     }
-
-    NoEquipe *atual = lista->inicio;
-    while (atual != NULL) {
+    for (NoEquipe *atual = lista->inicio; atual != NULL; atual = atual->prox) {
         if (atual->equipe != NULL &&
             atual->equipe->chamado_atual != NULL &&
             atual->equipe->chamado_atual->chamado != NULL &&
             atual->equipe->chamado_atual->chamado->uc_instalacao == uc) {
             return atual;
         }
-        atual = atual->prox;
     }
     return NULL;
 }
 
 void lista_equipes_listar_em_atendimento(const ListaEquipes *lista) {
-    if (lista_equipes_esta_vazia(lista)) {
+    if (lista == NULL || lista->inicio == NULL) {
         printf("Nenhuma equipe em atendimento no momento.\n");
         return;
     }
-
-    const NoEquipe *atual = lista->inicio;
-    while (atual != NULL) {
+    for (const NoEquipe *atual = lista->inicio; atual != NULL; atual = atual->prox) {
         equipe_imprimir(atual->equipe);
         if (atual->equipe != NULL &&
             atual->equipe->chamado_atual != NULL &&
@@ -261,6 +207,5 @@ void lista_equipes_listar_em_atendimento(const ListaEquipes *lista) {
             printf("  -> ");
             chamado_imprimir(atual->equipe->chamado_atual->chamado);
         }
-        atual = atual->prox;
     }
 }

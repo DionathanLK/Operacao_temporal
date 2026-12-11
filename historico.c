@@ -4,10 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* ============================================================================
- * MÓDULO 4: HISTÓRICO (FILA DUPLAMENTE ENCADEADA)
- * ============================================================================ */
-
 FilaHistorico *historico_criar(void) {
     FilaHistorico *historico = (FilaHistorico *)malloc(sizeof(FilaHistorico));
     if (historico == NULL) {
@@ -23,7 +19,6 @@ void historico_destruir(FilaHistorico *historico) {
     if (historico == NULL) {
         return;
     }
-
     NoChamado *atual = historico->inicio;
     while (atual != NULL) {
         NoChamado *proximo = atual->prox;
@@ -31,7 +26,6 @@ void historico_destruir(FilaHistorico *historico) {
         free(atual);
         atual = proximo;
     }
-
     free(historico);
 }
 
@@ -43,36 +37,28 @@ void historico_enfileirar(FilaHistorico *historico, NoChamado *no) {
     if (historico == NULL || no == NULL) {
         return;
     }
-
     no->ant = historico->fim;
     no->prox = NULL;
-
     if (historico->fim == NULL) {
         historico->inicio = no;
     } else {
         historico->fim->prox = no;
     }
-
     historico->fim = no;
     historico->tamanho++;
 }
-
-/* ============================================================================
- * PAGINAÇÃO (PÁGINAS DE 5 CHAMADOS COM NAVEGAÇÃO POR ant E prox)
- * ============================================================================ */
 
 int historico_total_paginas(const FilaHistorico *historico, int itens_por_pagina) {
     if (historico_esta_vazio(historico) || itens_por_pagina <= 0) {
         return 0;
     }
-    return (historico->tamanho + itens_por_pagina - 1) / itens_por_pagina;
+    return 1 + (historico->tamanho - 1) / itens_por_pagina;
 }
 
 NoChamado *historico_avancar_pagina(NoChamado *inicio_atual, int itens_por_pagina) {
     if (inicio_atual == NULL || itens_por_pagina <= 0) {
         return NULL;
     }
-
     NoChamado *cursor = inicio_atual;
     for (int i = 0; i < itens_por_pagina; i++) {
         cursor = cursor->prox;
@@ -87,7 +73,6 @@ NoChamado *historico_voltar_pagina(NoChamado *inicio_atual, int itens_por_pagina
     if (inicio_atual == NULL || inicio_atual->ant == NULL || itens_por_pagina <= 0) {
         return NULL;
     }
-
     NoChamado *cursor = inicio_atual;
     for (int i = 0; i < itens_por_pagina && cursor->ant != NULL; i++) {
         cursor = cursor->ant;
@@ -103,19 +88,11 @@ void historico_exibir_pagina(const NoChamado *inicio_pagina, int numero_pagina, 
 
     printf("\n=== Historico - Pagina %d de %d ===\n", numero_pagina, total_paginas);
     const NoChamado *atual = inicio_pagina;
-    int exibidos = 0;
-
-    while (atual != NULL && exibidos < itens_por_pagina) {
+    for (int exibidos = 0; atual != NULL && exibidos < itens_por_pagina; exibidos++, atual = atual->prox) {
         printf("[%d] ", (numero_pagina - 1) * itens_por_pagina + exibidos + 1);
         chamado_imprimir(atual->chamado);
-        atual = atual->prox;
-        exibidos++;
     }
 }
-
-/* ============================================================================
- * CONSULTAS ESTRATÉGICAS SOBRE O HISTÓRICO
- * ============================================================================ */
 
 void historico_consultar_por_equipe(const FilaHistorico *historico, const char *nome_equipe) {
     if (historico_esta_vazio(historico) || !texto_valido_limite(nome_equipe, MAX_NOME)) {
@@ -123,20 +100,27 @@ void historico_consultar_por_equipe(const FilaHistorico *historico, const char *
         return;
     }
 
-    int encontrados = 0;
-    const NoChamado *atual = historico->inicio;
-    while (atual != NULL) {
+    int concluidos = 0;
+    int cancelados = 0;
+    for (const NoChamado *atual = historico->inicio; atual != NULL; atual = atual->prox) {
         if (atual->chamado != NULL && strcmp(atual->chamado->nome_equipe, nome_equipe) == 0) {
             chamado_imprimir(atual->chamado);
-            encontrados++;
+            if (atual->chamado->status == CHAMADO_CANCELADO) {
+                cancelados++;
+            } else {
+                concluidos++;
+            }
         }
-        atual = atual->prox;
     }
 
-    if (encontrados == 0) {
+    int total = concluidos + cancelados;
+    if (total == 0) {
         printf("Nenhum chamado encontrado no historico para a equipe \"%s\".\n", nome_equipe);
+    } else if (cancelados > 0) {
+        printf("Total da equipe \"%s\": %d (Concluidos: %d, Cancelados apos despacho: %d)\n",
+               nome_equipe, total, concluidos, cancelados);
     } else {
-        printf("Total de chamados da equipe \"%s\": %d\n", nome_equipe, encontrados);
+        printf("Total de chamados atendidos pela equipe \"%s\": %d\n", nome_equipe, concluidos);
     }
 }
 
@@ -147,13 +131,11 @@ void historico_consultar_por_instalacao(const FilaHistorico *historico, int uc) 
     }
 
     int encontrados = 0;
-    const NoChamado *atual = historico->inicio;
-    while (atual != NULL) {
+    for (const NoChamado *atual = historico->inicio; atual != NULL; atual = atual->prox) {
         if (atual->chamado != NULL && atual->chamado->uc_instalacao == uc) {
             chamado_imprimir(atual->chamado);
             encontrados++;
         }
-        atual = atual->prox;
     }
 
     if (encontrados == 0) {
@@ -170,13 +152,11 @@ void historico_consultar_cancelados(const FilaHistorico *historico) {
     }
 
     int encontrados = 0;
-    const NoChamado *atual = historico->inicio;
-    while (atual != NULL) {
+    for (const NoChamado *atual = historico->inicio; atual != NULL; atual = atual->prox) {
         if (atual->chamado != NULL && atual->chamado->status == CHAMADO_CANCELADO) {
             chamado_imprimir(atual->chamado);
             encontrados++;
         }
-        atual = atual->prox;
     }
 
     if (encontrados == 0) {
@@ -193,13 +173,11 @@ void historico_consultar_por_tipo(const FilaHistorico *historico, TipoChamado ti
     }
 
     int encontrados = 0;
-    const NoChamado *atual = historico->inicio;
-    while (atual != NULL) {
+    for (const NoChamado *atual = historico->inicio; atual != NULL; atual = atual->prox) {
         if (atual->chamado != NULL && atual->chamado->tipo == tipo) {
             chamado_imprimir(atual->chamado);
             encontrados++;
         }
-        atual = atual->prox;
     }
 
     if (encontrados == 0) {

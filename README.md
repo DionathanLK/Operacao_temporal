@@ -70,7 +70,7 @@ make
 O `Makefile` compila todos os módulos com `gcc -std=c11 -Wall -Wextra -pedantic -g` e gera os executáveis `op_temporal` e `gerador` (com extensão `.exe` no Windows).
 
 ### Geração de Dados Fictícios (`gerador`)
-Todos os dados gerados são **100% fictícios** (nunca representam pessoas reais). Para gerar um arquivo padrão de demonstração (`dados.txt` com 50 instalações, 8 equipes, 30 chamados e 25 operações válidas):
+Todos os dados gerados são **100% fictícios** (nunca representam pessoas reais). Para gerar um arquivo padrão de demonstração (`dados.txt` com 50 instalações, 8 equipes, 30 chamados e 15 operações válidas):
 
 ```bash
 make dados
@@ -82,7 +82,7 @@ Ou execute o gerador diretamente com parâmetros personalizados:
 ./gerador [arquivo_saida] [instalacoes] [equipes] [chamados] [operacoes] [semente]
 
 # Exemplo para demonstração (padrão)
-./gerador dados.txt 50 8 30 25 42
+./gerador dados.txt 50 8 30 15 42
 
 # Exemplo para teste de estresse (50 mil UCs e 30 mil chamados)
 ./gerador estresse.txt 50000 20 30000 5000 42
@@ -157,7 +157,7 @@ CANCELAR;1001
 5. **Cancelamento de chamado**:
    - É possível cancelar um chamado tanto enquanto ainda está pendente nas filas de prioridade quanto se já estiver em atendimento. No segundo caso, além de registrar o chamado como `Cancelado` no histórico e restaurar a energia da instalação, a equipe alocada é liberada imediatamente para o final da sua fila FIFO de origem.
 6. **Consultas estratégicas do histórico**:
-   - Embora o enunciado exija pelo menos três consultas estratégicas, todas as **quatro** foram implementadas (por equipe, por instalação, cancelados e por tipo).
+   - Embora o enunciado exija pelo menos três consultas estratégicas, todas as **quatro** foram implementadas (por equipe — distinguindo concluídos e cancelados após despacho no resumo —, por instalação, cancelados e por tipo).
 7. **Atualização do tipo da instalação com chamado pendente**:
    - Se o tipo de uma instalação com chamado pendente for alterado (por exemplo, promovido para ou rebaixado de `Serviço essencial`), o sistema recalcula automaticamente a faixa de urgência e reclassifica o **mesmo nó** para a fila correspondente (exceto chamados de `Fio caído`, que permanecem em `1 - Risco à vida`).
 8. **Validação rigorosa de entradas e carga por arquivo**:

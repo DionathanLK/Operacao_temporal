@@ -10,25 +10,22 @@
 #define MAX_AVISOS_ARQUIVO 10
 
 /* ============================================================================
- * FUNÇÕES AUXILIARES DE LEITURA SEGURA
+ * LEITURA SEGURA E AUXILIARES DE PARSING
  * ============================================================================ */
 
 static void trim_espacos(char *texto) {
     if (texto == NULL) {
         return;
     }
-
     char *inicio = texto;
     while (*inicio != '\0' && isspace((unsigned char)*inicio)) {
         inicio++;
     }
-
     size_t len = strlen(inicio);
     while (len > 0 && isspace((unsigned char)inicio[len - 1])) {
         len--;
     }
     inicio[len] = '\0';
-
     if (inicio != texto) {
         memmove(texto, inicio, len + 1);
     }
@@ -38,23 +35,18 @@ static bool parse_inteiro_estrito(const char *texto, int *valor) {
     if (texto == NULL || valor == NULL) {
         return false;
     }
-
     char *fim = NULL;
     errno = 0;
     long parsed = strtol(texto, &fim, 10);
-
     if (fim == texto) {
         return false;
     }
-
     while (isspace((unsigned char)*fim)) {
         fim++;
     }
-
     if (errno != 0 || *fim != '\0' || parsed < INT_MIN || parsed > INT_MAX) {
         return false;
     }
-
     *valor = (int)parsed;
     return true;
 }
@@ -63,62 +55,51 @@ static bool ler_linha(const char *prompt, char *buffer, size_t tamanho, bool *tr
     if (truncada != NULL) {
         *truncada = false;
     }
-
     if (prompt != NULL) {
         printf("%s", prompt);
         fflush(stdout);
     }
-
     if (fgets(buffer, (int)tamanho, stdin) == NULL) {
         return false;
     }
 
     size_t len = strlen(buffer);
     if (len > 0 && buffer[len - 1] == '\n') {
-        buffer[len - 1] = '\0';
-        len--;
+        buffer[--len] = '\0';
     } else if (!feof(stdin)) {
-        /* Descarta o restante da linha caso tenha excedido o buffer */
         int ch;
-        bool descartou_conteudo = false;
+        bool descartou = false;
         while ((ch = getchar()) != '\n' && ch != EOF) {
             if (ch != '\r') {
-                descartou_conteudo = true;
+                descartou = true;
             }
         }
-        if (truncada != NULL && descartou_conteudo) {
+        if (truncada != NULL && descartou) {
             *truncada = true;
         }
     }
-
     if (len > 0 && buffer[len - 1] == '\r') {
         buffer[len - 1] = '\0';
     }
-
     return true;
 }
 
 static bool ler_inteiro(const char *prompt, int *valor) {
     char linha[128];
-
     while (1) {
         bool truncada = false;
         if (!ler_linha(prompt, linha, sizeof(linha), &truncada)) {
             return false;
         }
-
         trim_espacos(linha);
-
         if (!truncada && linha[0] == '\0') {
             printf("Entrada vazia. Informe um numero inteiro.\n");
             continue;
         }
-
         if (truncada || !parse_inteiro_estrito(linha, valor)) {
             printf("Numero invalido. Tente novamente.\n");
             continue;
         }
-
         return true;
     }
 }
@@ -135,6 +116,18 @@ static bool ler_opcao_intervalo(const char *prompt, int min, int max, int *valor
     }
 }
 
+static bool ler_uc(const char *prompt, int *uc) {
+    while (1) {
+        if (!ler_inteiro(prompt, uc)) {
+            return false;
+        }
+        if (*uc > 0) {
+            return true;
+        }
+        printf("A UC deve ser um numero positivo (> 0). Tente novamente.\n");
+    }
+}
+
 static bool ler_texto_obrigatorio(const char *prompt, char *buffer, size_t tamanho) {
     while (1) {
         bool truncada = false;
@@ -145,7 +138,6 @@ static bool ler_texto_obrigatorio(const char *prompt, char *buffer, size_t taman
             printf("Texto muito longo (maximo de %zu caracteres). Tente novamente.\n", tamanho - 1);
             continue;
         }
-
         trim_espacos(buffer);
         if (buffer[0] != '\0') {
             return true;
@@ -155,13 +147,8 @@ static bool ler_texto_obrigatorio(const char *prompt, char *buffer, size_t taman
 }
 
 static bool ler_tipo_instalacao(TipoInstalacao *tipo) {
-    printf("Tipos de instalacao:\n");
-    printf("  1. Residencial\n");
-    printf("  2. Comercial\n");
-    printf("  3. Industrial\n");
-    printf("  4. Servico essencial\n");
-
     int op = 0;
+    printf("Tipo: 1. Residencial | 2. Comercial | 3. Industrial | 4. Servico essencial\n");
     if (!ler_opcao_intervalo("Escolha o tipo (1-4): ", 1, 4, &op)) {
         return false;
     }
@@ -170,11 +157,8 @@ static bool ler_tipo_instalacao(TipoInstalacao *tipo) {
 }
 
 static bool ler_tipo_equipe(TipoEquipe *tipo) {
-    printf("Tipos de equipe:\n");
-    printf("  1. Linha viva (rede energizada / situacoes de risco)\n");
-    printf("  2. Rede (reparos comuns)\n");
-
     int op = 0;
+    printf("Tipo: 1. Linha viva (risco/rede energizada) | 2. Rede (reparos comuns)\n");
     if (!ler_opcao_intervalo("Escolha o tipo (1-2): ", 1, 2, &op)) {
         return false;
     }
@@ -183,13 +167,8 @@ static bool ler_tipo_equipe(TipoEquipe *tipo) {
 }
 
 static bool ler_tipo_chamado(TipoChamado *tipo) {
-    printf("Tipos de chamado:\n");
-    printf("  1. Fio caido\n");
-    printf("  2. Poste danificado\n");
-    printf("  3. Transformador com defeito\n");
-    printf("  4. Falta de energia\n");
-
     int op = 0;
+    printf("Tipo: 1. Fio caido | 2. Poste danificado | 3. Transformador com defeito | 4. Falta de energia\n");
     if (!ler_opcao_intervalo("Escolha o tipo (1-4): ", 1, 4, &op)) {
         return false;
     }
@@ -198,21 +177,13 @@ static bool ler_tipo_chamado(TipoChamado *tipo) {
 }
 
 /* ============================================================================
- * CARREGAMENTO DE DADOS FICTÍCIOS A PARTIR DE ARQUIVO
- * Formato suportado (uma instrucao por linha, '#' inicia comentario):
- *   INST;<uc>;<nome_titular>;<tipo(1-4)>
- *   EQUIPE;<nome>;<tipo(1-2)>
- *   CHAMADO;<uc>;<tipo(1-4)>
- *   DESPACHAR
- *   ENCERRAR;<nome_equipe>
- *   CANCELAR;<uc>
+ * CARGA DE ARQUIVO DE DADOS FICTÍCIOS
  * ============================================================================ */
 
 static char *proximo_campo(char **cursor, char delim) {
     if (cursor == NULL || *cursor == NULL) {
         return NULL;
     }
-
     char *campo = *cursor;
     char *sep = strchr(campo, delim);
     if (sep != NULL) {
@@ -224,11 +195,11 @@ static char *proximo_campo(char **cursor, char delim) {
     return campo;
 }
 
-static void registrar_aviso_arquivo(int num_linha, const char *motivo, int *ignoradas, int *avisos_exibidos) {
+static void registrar_aviso(int linha, const char *motivo, int *ignoradas, int *avisos) {
     (*ignoradas)++;
-    if (*avisos_exibidos < MAX_AVISOS_ARQUIVO) {
-        printf("Aviso (linha %d): %s\n", num_linha, motivo);
-        (*avisos_exibidos)++;
+    if (*avisos < MAX_AVISOS_ARQUIVO) {
+        printf("Aviso (linha %d): %s\n", linha, motivo);
+        (*avisos)++;
     }
 }
 
@@ -240,39 +211,26 @@ static void carregar_arquivo_dados(CentralDespacho *central, const char *caminho
     }
 
     char linha[512];
-    int inst_ok = 0;
-    int eq_ok = 0;
-    int ch_ok = 0;
-    int ch_esc = 0;
-    int desp_ok = 0;
-    int enc_ok = 0;
-    int canc_ok = 0;
-    int ignoradas = 0;
-    int avisos_exibidos = 0;
-    int num_linha = 0;
+    int inst_ok = 0, eq_ok = 0, ch_ok = 0, ch_esc = 0;
+    int desp_ok = 0, enc_ok = 0, canc_ok = 0;
+    int ignoradas = 0, avisos = 0, num_linha = 0;
 
     while (fgets(linha, sizeof(linha), fp) != NULL) {
         num_linha++;
-
         size_t len = strlen(linha);
-        bool terminou_linha = (len > 0 && linha[len - 1] == '\n');
-        bool descartou_conteudo = false;
+        bool descartou = false;
 
-        if (!terminou_linha && !feof(fp)) {
+        if (!(len > 0 && linha[len - 1] == '\n') && !feof(fp)) {
             int ch;
             while ((ch = fgetc(fp)) != '\n' && ch != EOF) {
                 if (ch != '\r') {
-                    descartou_conteudo = true;
+                    descartou = true;
                 }
             }
         }
-
         while (len > 0 && (linha[len - 1] == '\n' || linha[len - 1] == '\r')) {
-            linha[len - 1] = '\0';
-            len--;
+            linha[--len] = '\0';
         }
-
-        /* Remove BOM UTF-8 caso o arquivo tenha sido salvo com BOM no Windows */
         if (num_linha == 1 && len >= 3 &&
             (unsigned char)linha[0] == 0xEF &&
             (unsigned char)linha[1] == 0xBB &&
@@ -285,129 +243,108 @@ static void carregar_arquivo_dados(CentralDespacho *central, const char *caminho
         while (*p != '\0' && isspace((unsigned char)*p)) {
             p++;
         }
-
-        if (*p == '#') {
+        if (*p == '#' || (*p == '\0' && !descartou)) {
             continue;
         }
-        if (*p == '\0' && !descartou_conteudo) {
-            continue;
-        }
-        if (descartou_conteudo) {
-            registrar_aviso_arquivo(num_linha, "Linha excede o tamanho maximo suportado.", &ignoradas, &avisos_exibidos);
+        if (descartou) {
+            registrar_aviso(num_linha, "Linha excede o tamanho maximo suportado.", &ignoradas, &avisos);
             continue;
         }
 
         char *cmd = proximo_campo(&p, ';');
-        if (cmd == NULL) {
-            continue;
-        }
         trim_espacos(cmd);
+
+        CodigoRetorno ret = RET_PARAMETRO_INVALIDO;
+        const char *erro_fmt = NULL;
 
         if (strcmp(cmd, "INST") == 0) {
             char *s_uc = proximo_campo(&p, ';');
             char *nome = proximo_campo(&p, ';');
             char *s_tipo = proximo_campo(&p, ';');
-            int uc = 0;
-            int tipo_int = 0;
-
+            int uc = 0, tipo = 0;
             if (s_uc == NULL || nome == NULL || s_tipo == NULL || p != NULL ||
-                !parse_inteiro_estrito(s_uc, &uc) || !parse_inteiro_estrito(s_tipo, &tipo_int)) {
-                registrar_aviso_arquivo(num_linha, "Formato invalido para INST.", &ignoradas, &avisos_exibidos);
-                continue;
-            }
-            trim_espacos(nome);
-
-            CodigoRetorno ret = central_cadastrar_instalacao(central, uc, nome, (TipoInstalacao)tipo_int);
-            if (ret == RET_OK) {
-                inst_ok++;
+                !parse_inteiro_estrito(s_uc, &uc) || !parse_inteiro_estrito(s_tipo, &tipo)) {
+                erro_fmt = "Formato invalido para INST.";
             } else {
-                registrar_aviso_arquivo(num_linha, codigo_retorno_para_str(ret), &ignoradas, &avisos_exibidos);
+                trim_espacos(nome);
+                ret = central_cadastrar_instalacao(central, uc, nome, (TipoInstalacao)tipo);
+                if (ret == RET_OK) {
+                    inst_ok++;
+                }
             }
         } else if (strcmp(cmd, "EQUIPE") == 0) {
             char *nome = proximo_campo(&p, ';');
             char *s_tipo = proximo_campo(&p, ';');
-            int tipo_int = 0;
-
-            if (nome == NULL || s_tipo == NULL || p != NULL || !parse_inteiro_estrito(s_tipo, &tipo_int)) {
-                registrar_aviso_arquivo(num_linha, "Formato invalido para EQUIPE.", &ignoradas, &avisos_exibidos);
-                continue;
-            }
-            trim_espacos(nome);
-
-            CodigoRetorno ret = central_cadastrar_equipe(central, nome, (TipoEquipe)tipo_int);
-            if (ret == RET_OK) {
-                eq_ok++;
+            int tipo = 0;
+            if (nome == NULL || s_tipo == NULL || p != NULL || !parse_inteiro_estrito(s_tipo, &tipo)) {
+                erro_fmt = "Formato invalido para EQUIPE.";
             } else {
-                registrar_aviso_arquivo(num_linha, codigo_retorno_para_str(ret), &ignoradas, &avisos_exibidos);
+                trim_espacos(nome);
+                ret = central_cadastrar_equipe(central, nome, (TipoEquipe)tipo);
+                if (ret == RET_OK) {
+                    eq_ok++;
+                }
             }
         } else if (strcmp(cmd, "CHAMADO") == 0) {
             char *s_uc = proximo_campo(&p, ';');
             char *s_tipo = proximo_campo(&p, ';');
-            int uc = 0;
-            int tipo_int = 0;
-
+            int uc = 0, tipo = 0;
             if (s_uc == NULL || s_tipo == NULL || p != NULL ||
-                !parse_inteiro_estrito(s_uc, &uc) || !parse_inteiro_estrito(s_tipo, &tipo_int)) {
-                registrar_aviso_arquivo(num_linha, "Formato invalido para CHAMADO.", &ignoradas, &avisos_exibidos);
-                continue;
-            }
-
-            CodigoRetorno ret = central_abrir_chamado(central, uc, (TipoChamado)tipo_int);
-            if (ret == RET_OK) {
-                ch_ok++;
-            } else if (ret == RET_CHAMADO_ESCALADO) {
-                ch_esc++;
+                !parse_inteiro_estrito(s_uc, &uc) || !parse_inteiro_estrito(s_tipo, &tipo)) {
+                erro_fmt = "Formato invalido para CHAMADO.";
             } else {
-                registrar_aviso_arquivo(num_linha, codigo_retorno_para_str(ret), &ignoradas, &avisos_exibidos);
+                ret = central_abrir_chamado(central, uc, (TipoChamado)tipo);
+                if (ret == RET_OK) {
+                    ch_ok++;
+                } else if (ret == RET_CHAMADO_ESCALADO) {
+                    ch_esc++;
+                }
             }
         } else if (strcmp(cmd, "DESPACHAR") == 0) {
             if (p != NULL) {
-                registrar_aviso_arquivo(num_linha, "Campos extras nao esperados em DESPACHAR.", &ignoradas, &avisos_exibidos);
-                continue;
-            }
-            CodigoRetorno ret = central_despachar_proximo_chamado(central);
-            if (ret == RET_OK) {
-                desp_ok++;
+                erro_fmt = "Campos extras nao esperados em DESPACHAR.";
             } else {
-                registrar_aviso_arquivo(num_linha, codigo_retorno_para_str(ret), &ignoradas, &avisos_exibidos);
+                ret = central_despachar_proximo_chamado(central);
+                if (ret == RET_OK) {
+                    desp_ok++;
+                }
             }
         } else if (strcmp(cmd, "ENCERRAR") == 0) {
             char *nome = proximo_campo(&p, ';');
             if (nome == NULL || p != NULL) {
-                registrar_aviso_arquivo(num_linha, "Formato invalido para ENCERRAR.", &ignoradas, &avisos_exibidos);
-                continue;
-            }
-            trim_espacos(nome);
-
-            CodigoRetorno ret = central_encerrar_atendimento(central, nome);
-            if (ret == RET_OK) {
-                enc_ok++;
+                erro_fmt = "Formato invalido para ENCERRAR.";
             } else {
-                registrar_aviso_arquivo(num_linha, codigo_retorno_para_str(ret), &ignoradas, &avisos_exibidos);
+                trim_espacos(nome);
+                ret = central_encerrar_atendimento(central, nome);
+                if (ret == RET_OK) {
+                    enc_ok++;
+                }
             }
         } else if (strcmp(cmd, "CANCELAR") == 0) {
             char *s_uc = proximo_campo(&p, ';');
             int uc = 0;
             if (s_uc == NULL || p != NULL || !parse_inteiro_estrito(s_uc, &uc)) {
-                registrar_aviso_arquivo(num_linha, "Formato invalido para CANCELAR.", &ignoradas, &avisos_exibidos);
-                continue;
-            }
-
-            CodigoRetorno ret = central_cancelar_chamado(central, uc);
-            if (ret == RET_OK) {
-                canc_ok++;
+                erro_fmt = "Formato invalido para CANCELAR.";
             } else {
-                registrar_aviso_arquivo(num_linha, codigo_retorno_para_str(ret), &ignoradas, &avisos_exibidos);
+                ret = central_cancelar_chamado(central, uc);
+                if (ret == RET_OK) {
+                    canc_ok++;
+                }
             }
         } else {
-            registrar_aviso_arquivo(num_linha, "Comando desconhecido.", &ignoradas, &avisos_exibidos);
+            erro_fmt = "Comando desconhecido.";
+        }
+
+        if (erro_fmt != NULL) {
+            registrar_aviso(num_linha, erro_fmt, &ignoradas, &avisos);
+        } else if (ret != RET_OK && ret != RET_CHAMADO_ESCALADO) {
+            registrar_aviso(num_linha, codigo_retorno_para_str(ret), &ignoradas, &avisos);
         }
     }
 
     fclose(fp);
-
-    if (ignoradas > avisos_exibidos) {
-        printf("(... mais %d aviso(s) omitido(s))\n", ignoradas - avisos_exibidos);
+    if (ignoradas > avisos) {
+        printf("(... mais %d aviso(s) omitido(s))\n", ignoradas - avisos);
     }
 
     printf("\n=== Resumo da Carga de \"%s\" ===\n", caminho);
@@ -429,9 +366,57 @@ static void carregar_arquivo_dados(CentralDespacho *central, const char *caminho
  * SUBMENUS DOS 4 MÓDULOS
  * ============================================================================ */
 
+static void navegar_historico(const FilaHistorico *historico) {
+    if (historico_esta_vazio(historico)) {
+        printf("Historico vazio.\n");
+        return;
+    }
+
+    int total_paginas = historico_total_paginas(historico, HISTORICO_ITENS_POR_PAGINA);
+    int pagina_atual = 1;
+    NoChamado *inicio_pagina = historico->inicio;
+    char entrada[32];
+
+    while (1) {
+        bool truncada = false;
+        historico_exibir_pagina(inicio_pagina, pagina_atual, total_paginas, HISTORICO_ITENS_POR_PAGINA);
+        if (!ler_linha("\n[P] Proxima pagina | [A] Pagina anterior | [S] Sair: ",
+                       entrada, sizeof(entrada), &truncada)) {
+            break;
+        }
+        trim_espacos(entrada);
+        if (truncada || strlen(entrada) != 1) {
+            printf("Opcao invalida.\n");
+            continue;
+        }
+
+        char opcao = (char)toupper((unsigned char)entrada[0]);
+        if (opcao == 'P') {
+            NoChamado *prox = historico_avancar_pagina(inicio_pagina, HISTORICO_ITENS_POR_PAGINA);
+            if (prox != NULL) {
+                inicio_pagina = prox;
+                pagina_atual++;
+            } else {
+                printf("Voce ja esta na ultima pagina.\n");
+            }
+        } else if (opcao == 'A') {
+            NoChamado *ant = historico_voltar_pagina(inicio_pagina, HISTORICO_ITENS_POR_PAGINA);
+            if (ant != NULL) {
+                inicio_pagina = ant;
+                pagina_atual--;
+            } else {
+                printf("Voce ja esta na primeira pagina.\n");
+            }
+        } else if (opcao == 'S') {
+            break;
+        } else {
+            printf("Opcao invalida.\n");
+        }
+    }
+}
+
 static void menu_instalacoes(CentralDespacho *central) {
     int op = -1;
-
     while (1) {
         printf("\n--- MODULO 1: REGISTRO DE INSTALACOES (AVL) ---\n");
         printf("1. Cadastrar instalacao\n");
@@ -442,7 +427,7 @@ static void menu_instalacoes(CentralDespacho *central) {
         printf("6. Listar instalacoes sem energia\n");
         printf("7. Contar instalacoes sem energia\n");
         printf("8. Listar instalacoes por tipo\n");
-        printf("0. Voltar ao menu principal\n");
+        printf("0. Voltar\n");
 
         if (!ler_opcao_intervalo("Escolha uma opcao: ", 0, 8, &op) || op == 0) {
             return;
@@ -453,20 +438,17 @@ static void menu_instalacoes(CentralDespacho *central) {
                 int uc = 0;
                 char titular[MAX_NOME];
                 TipoInstalacao tipo;
-
-                if (!ler_inteiro("Numero da UC (> 0): ", &uc) ||
+                if (!ler_uc("Numero da UC (> 0): ", &uc) ||
                     !ler_texto_obrigatorio("Nome do titular: ", titular, sizeof(titular)) ||
                     !ler_tipo_instalacao(&tipo)) {
                     return;
                 }
-
-                CodigoRetorno ret = central_cadastrar_instalacao(central, uc, titular, tipo);
-                printf("%s\n", codigo_retorno_para_str(ret));
+                printf("%s\n", codigo_retorno_para_str(central_cadastrar_instalacao(central, uc, titular, tipo)));
                 break;
             }
             case 2: {
                 int uc = 0;
-                if (!ler_inteiro("Numero da UC para consultar: ", &uc)) {
+                if (!ler_uc("Numero da UC: ", &uc)) {
                     return;
                 }
                 Instalacao *inst = central_consultar_instalacao(central, uc);
@@ -481,28 +463,24 @@ static void menu_instalacoes(CentralDespacho *central) {
                 int uc = 0;
                 char novo_nome[MAX_NOME];
                 TipoInstalacao novo_tipo;
-
-                if (!ler_inteiro("Numero da UC para atualizar: ", &uc) ||
+                if (!ler_uc("Numero da UC para atualizar: ", &uc) ||
                     !ler_texto_obrigatorio("Novo nome do titular: ", novo_nome, sizeof(novo_nome)) ||
                     !ler_tipo_instalacao(&novo_tipo)) {
                     return;
                 }
-
-                CodigoRetorno ret = central_atualizar_instalacao(central, uc, novo_nome, novo_tipo);
-                printf("%s\n", codigo_retorno_para_str(ret));
+                printf("%s\n", codigo_retorno_para_str(central_atualizar_instalacao(central, uc, novo_nome, novo_tipo)));
                 break;
             }
             case 4: {
                 int uc = 0;
-                if (!ler_inteiro("Numero da UC para remover: ", &uc)) {
+                if (!ler_uc("Numero da UC para remover: ", &uc)) {
                     return;
                 }
-                CodigoRetorno ret = central_remover_instalacao(central, uc);
-                printf("%s\n", codigo_retorno_para_str(ret));
+                printf("%s\n", codigo_retorno_para_str(central_remover_instalacao(central, uc)));
                 break;
             }
             case 5:
-                avl_listar_todas(central->instalacoes);
+                central_listar_todas_instalacoes(central);
                 break;
             case 6:
                 central_listar_instalacoes_sem_energia(central);
@@ -526,14 +504,13 @@ static void menu_instalacoes(CentralDespacho *central) {
 
 static void menu_chamados(CentralDespacho *central) {
     int op = -1;
-
     while (1) {
         printf("\n--- MODULO 2: CENTRAL DE CHAMADOS (FASE DE ABERTURA) ---\n");
-        printf("1. Abrir chamado (receber ligacao de cliente)\n");
+        printf("1. Abrir chamado\n");
         printf("2. Cancelar chamado\n");
-        printf("3. Consultar proximo chamado a ser atendido\n");
+        printf("3. Consultar proximo chamado\n");
         printf("4. Listar chamados pendentes\n");
-        printf("0. Voltar ao menu principal\n");
+        printf("0. Voltar\n");
 
         if (!ler_opcao_intervalo("Escolha uma opcao: ", 0, 4, &op) || op == 0) {
             return;
@@ -543,12 +520,9 @@ static void menu_chamados(CentralDespacho *central) {
             case 1: {
                 int uc = 0;
                 TipoChamado tipo;
-
-                if (!ler_inteiro("Numero da UC da instalacao: ", &uc) ||
-                    !ler_tipo_chamado(&tipo)) {
+                if (!ler_uc("Numero da UC da instalacao: ", &uc) || !ler_tipo_chamado(&tipo)) {
                     return;
                 }
-
                 CodigoRetorno ret = central_abrir_chamado(central, uc, tipo);
                 if (ret == RET_CHAMADO_DUPLICADO) {
                     Equipe *eq = central_consultar_equipe_por_instalacao(central, uc);
@@ -568,17 +542,15 @@ static void menu_chamados(CentralDespacho *central) {
             }
             case 2: {
                 int uc = 0;
-                if (!ler_inteiro("Numero da UC do chamado a cancelar: ", &uc)) {
+                if (!ler_uc("Numero da UC do chamado a cancelar: ", &uc)) {
                     return;
                 }
-                CodigoRetorno ret = central_cancelar_chamado(central, uc);
-                printf("%s\n", codigo_retorno_para_str(ret));
+                printf("%s\n", codigo_retorno_para_str(central_cancelar_chamado(central, uc)));
                 break;
             }
             case 3: {
                 Chamado *prox = central_consultar_proximo_chamado(central);
                 if (prox != NULL) {
-                    printf("Proximo chamado a ser atendido:\n");
                     chamado_imprimir(prox);
                 } else {
                     printf("Nao ha chamados pendentes na central.\n");
@@ -596,20 +568,18 @@ static void menu_chamados(CentralDespacho *central) {
 
 static void menu_equipes(CentralDespacho *central) {
     int op = -1;
-
     while (1) {
         printf("\n--- MODULO 3: EQUIPES E DESPACHO (FASE DE ATENDIMENTO) ---\n");
         printf("1. Cadastrar equipe\n");
         printf("2. Despachar proximo chamado\n");
-        printf("3. Encerrar atendimento de uma equipe\n");
-        printf("4. Consultar equipe pelo nome\n");
-        printf("5. Consultar qual equipe atende uma instalacao (UC)\n");
-        printf("6. Listar todas as equipes\n");
-        printf("7. Listar equipes disponiveis\n");
-        printf("8. Listar equipes em atendimento e seus chamados\n");
-        printf("0. Voltar ao menu principal\n");
+        printf("3. Consultar equipe pelo nome\n");
+        printf("4. Consultar equipe atendendo uma UC\n");
+        printf("5. Listar todas as equipes\n");
+        printf("6. Listar equipes disponiveis\n");
+        printf("7. Listar equipes em atendimento\n");
+        printf("0. Voltar\n");
 
-        if (!ler_opcao_intervalo("Escolha uma opcao: ", 0, 8, &op) || op == 0) {
+        if (!ler_opcao_intervalo("Escolha uma opcao: ", 0, 7, &op) || op == 0) {
             return;
         }
 
@@ -617,14 +587,11 @@ static void menu_equipes(CentralDespacho *central) {
             case 1: {
                 char nome[MAX_NOME];
                 TipoEquipe tipo;
-
                 if (!ler_texto_obrigatorio("Nome unico da equipe (ex.: Equipe 07): ", nome, sizeof(nome)) ||
                     !ler_tipo_equipe(&tipo)) {
                     return;
                 }
-
-                CodigoRetorno ret = central_cadastrar_equipe(central, nome, tipo);
-                printf("%s\n", codigo_retorno_para_str(ret));
+                printf("%s\n", codigo_retorno_para_str(central_cadastrar_equipe(central, nome, tipo)));
                 break;
             }
             case 2: {
@@ -640,16 +607,7 @@ static void menu_equipes(CentralDespacho *central) {
             }
             case 3: {
                 char nome[MAX_NOME];
-                if (!ler_texto_obrigatorio("Nome da equipe que encerrou o atendimento: ", nome, sizeof(nome))) {
-                    return;
-                }
-                CodigoRetorno ret = central_encerrar_atendimento(central, nome);
-                printf("%s\n", codigo_retorno_para_str(ret));
-                break;
-            }
-            case 4: {
-                char nome[MAX_NOME];
-                if (!ler_texto_obrigatorio("Nome da equipe para consultar: ", nome, sizeof(nome))) {
+                if (!ler_texto_obrigatorio("Nome da equipe: ", nome, sizeof(nome))) {
                     return;
                 }
                 Equipe *eq = central_consultar_equipe(central, nome);
@@ -660,9 +618,9 @@ static void menu_equipes(CentralDespacho *central) {
                 }
                 break;
             }
-            case 5: {
+            case 4: {
                 int uc = 0;
-                if (!ler_inteiro("Numero da UC da instalacao: ", &uc)) {
+                if (!ler_uc("Numero da UC: ", &uc)) {
                     return;
                 }
                 Equipe *eq = central_consultar_equipe_por_instalacao(central, uc);
@@ -673,13 +631,13 @@ static void menu_equipes(CentralDespacho *central) {
                 }
                 break;
             }
-            case 6:
+            case 5:
                 central_listar_todas_equipes(central);
                 break;
-            case 7:
+            case 6:
                 central_listar_equipes_disponiveis(central);
                 break;
-            case 8:
+            case 7:
                 central_listar_equipes_em_atendimento(central);
                 break;
             default:
@@ -690,16 +648,15 @@ static void menu_equipes(CentralDespacho *central) {
 
 static void menu_historico(CentralDespacho *central) {
     int op = -1;
-
     while (1) {
         printf("\n--- MODULO 4: ENCERRAMENTO E HISTORICO ---\n");
         printf("1. Encerrar atendimento\n");
-        printf("2. Navegar pelo historico (5 chamados por pagina)\n");
-        printf("3. Consultar chamados atendidos por uma equipe\n");
-        printf("4. Consultar chamados de uma instalacao (UC)\n");
+        printf("2. Navegar pelo historico (5 por pagina)\n");
+        printf("3. Consultar chamados por equipe\n");
+        printf("4. Consultar chamados por instalacao (UC)\n");
         printf("5. Consultar chamados cancelados\n");
         printf("6. Consultar chamados por tipo\n");
-        printf("0. Voltar ao menu principal\n");
+        printf("0. Voltar\n");
 
         if (!ler_opcao_intervalo("Escolha uma opcao: ", 0, 6, &op) || op == 0) {
             return;
@@ -708,15 +665,14 @@ static void menu_historico(CentralDespacho *central) {
         switch (op) {
             case 1: {
                 char nome[MAX_NOME];
-                if (!ler_texto_obrigatorio("Nome da equipe que encerrou o atendimento: ", nome, sizeof(nome))) {
+                if (!ler_texto_obrigatorio("Nome da equipe que encerrou: ", nome, sizeof(nome))) {
                     return;
                 }
-                CodigoRetorno ret = central_encerrar_atendimento(central, nome);
-                printf("%s\n", codigo_retorno_para_str(ret));
+                printf("%s\n", codigo_retorno_para_str(central_encerrar_atendimento(central, nome)));
                 break;
             }
             case 2:
-                central_navegar_historico(central);
+                navegar_historico(central->historico);
                 break;
             case 3: {
                 char nome[MAX_NOME];
@@ -728,7 +684,7 @@ static void menu_historico(CentralDespacho *central) {
             }
             case 4: {
                 int uc = 0;
-                if (!ler_inteiro("Numero da UC: ", &uc)) {
+                if (!ler_uc("Numero da UC: ", &uc)) {
                     return;
                 }
                 central_historico_por_instalacao(central, uc);
@@ -756,7 +712,7 @@ static void menu_historico(CentralDespacho *central) {
  * ============================================================================ */
 
 static void exibir_painel_resumo(const CentralDespacho *central) {
-    int equipes_disp = central->equipes_linha_viva->tamanho + central->equipes_rede->tamanho;
+    int disp = central->equipes_linha_viva->tamanho + central->equipes_rede->tamanho;
     printf("\n============================================================\n");
     printf("  OPERACAO TEMPORAL - CENTRAL DE DESPACHO DA REDE ELETRICA\n");
     printf("============================================================\n");
@@ -765,11 +721,8 @@ static void exibir_painel_resumo(const CentralDespacho *central) {
            central_contar_instalacoes_sem_energia(central),
            central->chamados->total);
     printf("Equipes disponiveis: %d (LV: %d, Rede: %d) | Em atendimento: %d | Historico: %d\n",
-           equipes_disp,
-           central->equipes_linha_viva->tamanho,
-           central->equipes_rede->tamanho,
-           central->equipes_atendendo->tamanho,
-           central->historico->tamanho);
+           disp, central->equipes_linha_viva->tamanho, central->equipes_rede->tamanho,
+           central->equipes_atendendo->tamanho, central->historico->tamanho);
     printf("------------------------------------------------------------\n");
 }
 
@@ -780,7 +733,6 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    /* Permite passar um arquivo de dados ficticios como argumento na linha de comando */
     if (argc >= 2) {
         carregar_arquivo_dados(central, argv[1]);
     }
@@ -799,30 +751,20 @@ int main(int argc, char *argv[]) {
             break;
         }
 
-        switch (op) {
-            case 1:
-                menu_instalacoes(central);
-                break;
-            case 2:
-                menu_chamados(central);
-                break;
-            case 3:
-                menu_equipes(central);
-                break;
-            case 4:
-                menu_historico(central);
-                break;
-            case 5: {
-                char caminho[256];
-                if (!ler_texto_obrigatorio("Caminho do arquivo de dados: ", caminho, sizeof(caminho))) {
-                    central_destruir(central);
-                    return EXIT_SUCCESS;
-                }
-                carregar_arquivo_dados(central, caminho);
+        if (op == 1) {
+            menu_instalacoes(central);
+        } else if (op == 2) {
+            menu_chamados(central);
+        } else if (op == 3) {
+            menu_equipes(central);
+        } else if (op == 4) {
+            menu_historico(central);
+        } else if (op == 5) {
+            char caminho[256];
+            if (!ler_texto_obrigatorio("Caminho do arquivo de dados: ", caminho, sizeof(caminho))) {
                 break;
             }
-            default:
-                break;
+            carregar_arquivo_dados(central, caminho);
         }
     }
 
